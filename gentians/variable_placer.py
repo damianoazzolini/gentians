@@ -10,6 +10,7 @@ from .utils import contains_comparison, contains_arithmetic
 
 from .clingo_interface import ClingoInterface
 from .arguments import Arguments
+from .program_sampler import Clause
 
 
 
@@ -274,13 +275,15 @@ class VariablePlacer:
         return res
     
     
-    def place_variables_list_of_clauses(self, sampled_clauses : 'list[str]') -> 'list[list[str]]':
+    def place_variables_list_of_clauses(self, sampled_clauses : 'list[Clause]') -> 'list[list[str]]':
         '''
         Loop to place the variable in all the sampled clauses
         '''
         placed_list : 'list[list[str]]' = []
-        
-        for index, clause in enumerate(sampled_clauses):
+        # extract the instantiated clauses in a single list
+        instantiated_clauses = [c.instantiated for c in sampled_clauses]
+        sampled_clauses_list = [item for sublist in instantiated_clauses for item in sublist]
+        for index, clause in enumerate(sampled_clauses_list):
             if self.args.verbosity >= 1:
                 print(f"({index}/{len(sampled_clauses) - 1}) Placing variables for {clause}")
 

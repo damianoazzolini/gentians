@@ -46,11 +46,12 @@ class Solver:
             # clean up the best stub
             best_stub_for_next_round = []
             # Step 1: remove duplicates
-            instantiated_clauses = [c.instantiated for c in cls]
-            sampled_clauses = [item for sublist in instantiated_clauses for item in sublist]
-            print(f"Sampled {len(sampled_clauses)} different clauses in {sample_time} seconds")
+            n_sampled : 'list[int]' = [len(c.instantiated) for c in cls]
+            print(f"Sampled {sum(n_sampled)} different clauses in {sample_time} seconds")
 
             if self.arguments.verbosity >= 1:
+                instantiated_clauses = [c.instantiated for c in cls]
+                sampled_clauses = [item for sublist in instantiated_clauses for item in sublist]
                 print("Sampled clauses:")
                 sampled_clauses.sort(key=lambda x : len(x))
                 for index, current_cl in enumerate(sampled_clauses):
@@ -61,7 +62,7 @@ class Solver:
             # possible locations, which are #n_vars^#n_pos in the 
             # worst case
             start_time = time.time()
-            placed_list : 'list[list[str]]' = placer.place_variables_list_of_clauses(sampled_clauses)
+            placed_list : 'list[list[str]]' = placer.place_variables_list_of_clauses(cls)
             placing_time = time.time() - start_time
             print(f"Placed variables in {placing_time} seconds")
 
