@@ -1,5 +1,6 @@
-import re
 import itertools
+import random
+import re
 
 from .utils import UNDERSCORE_SIZE
 from .utils import AggregateElement
@@ -274,6 +275,39 @@ class VariablePlacer:
 
         return res
     
+    def _compute_one_placement(self, sampled_stub : str) -> str:
+        """
+        Computes only one valid placement.
+        TODO: do this with a clause as argument so I can save the head and
+        body atoms position, to then change them during the genetic algorithm.
+        """
+        n_positions : int = sampled_stub.count('_' * UNDERSCORE_SIZE)
+        max_variables : int = n_positions//2
+        
+        if max_variables == 0:
+            if self.args.verbosity >= 1:
+                print("No possible placements.")
+            return ""
+        
+        possible_variables : 'list[str]' = [f"V{i}" for i in range(max_variables)]
+        # print(possible_variables, n_positions, max_variables)
+        valid : bool = False
+        placed : str = sampled_stub
+        count_iteration : int = 20 # at most 20 iterations
+        while not valid and count_iteration > 0:
+            selected_vars = random.choices(possible_variables, k=n_positions)
+            for el in selected_vars:
+                placed = re.sub('_'*UNDERSCORE_SIZE, el, placed, count=1)
+            # print(f"{count_iteration}: {selected_vars} {placed}")
+            valid = is_valid_rule(placed)
+            count_iteration -= 1
+        
+        if count_iteration == 0:
+            if self.args.verbosity >= 1:
+                print(f"Exceeded number of attempts in placing: {sampled_stub}")
+            return ""
+        return placed
+
     
     def place_variables_list_of_clauses(self, sampled_clauses : 'list[Clause]') -> 'list[list[str]]':
         '''
@@ -287,6 +321,11 @@ class VariablePlacer:
             if self.args.verbosity >= 1:
                 print(f"({index}/{len(sampled_clauses) - 1}) Placing variables for {clause}")
 
+            pl = self._compute_one_placement(clause)
+            print(pl)
+
+            import sys
+            sys.exit(0)
             r = self._place_variables_clause(clause)
 
             if len(r) > 0:
