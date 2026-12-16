@@ -1,7 +1,7 @@
 
-import os.path
 import sys
 import time
+from typing import Callable
 
 # from argparse import Namespace
 
@@ -37,44 +37,68 @@ class Solver:
             # Step 0: sample a list of clauses
             print(f"Sampling loop: {it}")
             start_time = time.time()
-            print("Sampling clauses")
-            cls = sampler.sample_clauses_stub(self.arguments.clauses_to_sample)
-            sample_time = time.time() - start_time
+            cls : 'list[Clause]' = []
+            placed_list : 'list[list[str]]' = []
+            generate_candidate : 'Callable[[], PlacedClause | None] | None' = None
+            candidate_clauses : 'list[Clause]' = []
+            if self.arguments.on_the_fly:
+                pending_clauses = best_stub_for_next_round
+                best_stub_for_next_round = []
+                seen_placed_clauses : set[str] = set()
 
-            # add the best from the previous rounds
-            cls.extend(best_stub_for_next_round)
-            # clean up the best stub
-            best_stub_for_next_round = []
-            # Step 1: remove duplicates
-            n_sampled : 'list[int]' = [len(c.instantiated) for c in cls]
-            print(f"Sampled {sum(n_sampled)} different clauses in {sample_time} seconds")
+                def generate_candidate() -> 'PlacedClause | None':
+                    for _ in range(self.arguments.candidate_generation_attempts):
+                        if pending_clauses:
+                            sampled = [pending_clauses.pop(0)]
+                        else:
+                            sampled = sampler.sample_clauses_stub(1)
+                        for clause in sampled:
+                            placed = placer.place_one_variable_placement(clause)
+                            if placed is not None and placed not in seen_placed_clauses:
+                                seen_placed_clauses.add(placed)
+                                candidate_clauses.append(clause)
+                                return PlacedClause([placed])
+                    return None
 
-            if self.arguments.verbosity >= 1:
-                instantiated_clauses = [c.instantiated for c in cls]
-                sampled_clauses = [item for sublist in instantiated_clauses for item in sublist]
-                print("Sampled clauses:")
-                sampled_clauses.sort(key=lambda x : len(x))
-                for index, current_cl in enumerate(sampled_clauses):
-                    print(f"{index}) {current_cl}")
+                placed_list_improved : 'list[PlacedClause]' = []
+                sample_time = time.time() - start_time
+                print("Generating clauses on the fly during genetic search")
+            else:
+                print("Sampling clauses")
+                cls = sampler.sample_clauses_stub(self.arguments.clauses_to_sample)
+                sample_time = time.time() - start_time
 
-            # Step 2: place the variables
-            # This is THE bottleneck: generation of all the 
-            # possible locations, which are #n_vars^#n_pos in the 
-            # worst case
-            start_time = time.time()
-            placed_list : 'list[list[str]]' = placer.place_variables_list_of_clauses(cls)
-            placing_time = time.time() - start_time
-            print(f"Placed variables in {placing_time} seconds")
+                # add the best from the previous rounds
+                cls.extend(best_stub_for_next_round)
+                best_stub_for_next_round = []
+                n_sampled : 'list[int]' = [len(c.instantiated) for c in cls]
+                print(f"Sampled {sum(n_sampled)} different clauses in {sample_time} seconds")
 
-            placed_list_improved : 'list[PlacedClause]' = list(map(PlacedClause, placed_list))
+                if self.arguments.verbosity >= 1:
+                    instantiated_clauses = [c.instantiated for c in cls]
+                    sampled_clauses = [item for sublist in instantiated_clauses for item in sublist]
+                    print("Sampled clauses:")
+                    sampled_clauses.sort(key=lambda x : len(x))
+                    for index, current_cl in enumerate(sampled_clauses):
+                        print(f"{index}) {current_cl}")
 
-            print(f"Total clauses stub: {len(placed_list)}")
-            print(f"Total number of possible clauses: {sum(len(pl) for pl in placed_list)}")
+                start_time = time.time()
+                placed_list : 'list[list[str]]' = placer.place_variables_list_of_clauses(cls)
+                placing_time = time.time() - start_time
+                print(f"Placed variables in {placing_time} seconds")
 
-            if len(placed_list) == 0:
+                placed_list_improved = list(map(PlacedClause, placed_list))
+
+            if self.arguments.on_the_fly:
+                print("Initial clause pool: generated incrementally")
+            else:
+                print(f"Total clauses stub: {len(placed_list)}")
+                print(f"Total number of possible clauses: {sum(len(pl) for pl in placed_list)}")
+
+            if not self.arguments.on_the_fly and len(placed_list) == 0:
                 print_error_and_exit("No clauses found")
 
-            if self.arguments.verbosity >= 2:
+            if not self.arguments.on_the_fly and self.arguments.verbosity >= 2:
                 for el in placed_list:
                     print(f"{len(el)}: {el}")
 
@@ -83,15 +107,22 @@ class Solver:
             current_strategy = Strategy(
                 placed_list_improved,
                 self.program,
-                self.arguments
+                self.arguments,
+                generate_candidate
             )
 
             prg, score, best_found, best_index_stub_for_the_next_round = current_strategy.genetic_solver()
             
             genetic_time = time.time() - start_time
 
-            for i in best_index_stub_for_the_next_round:
-                best_stub_for_next_round.append(cls[i]) 
+            if self.arguments.on_the_fly:
+                best_stub_for_next_round.extend(
+                    candidate_clauses[i] for i in best_index_stub_for_the_next_round
+                    if 0 <= i < len(candidate_clauses)
+                )
+            else:
+                for i in best_index_stub_for_the_next_round:
+                    best_stub_for_next_round.append(cls[i])
 
             print(f"Evolutionary cycle {it} - Time {genetic_time}")
             if best_found:

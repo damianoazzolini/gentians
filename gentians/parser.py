@@ -1,5 +1,4 @@
 import re
-import sys
 
 from .utils import print_error_and_exit, RuleCallback
 from clingo import ast
@@ -9,7 +8,7 @@ def extract_name_arity(atom : str) -> 'tuple[str,int]':
     Extracts name and arity from an atom.
     """
     pattern = r"\{?(\w+)(?:\((.*?)\))?\}?"
-    match = re.match(pattern, atom)
+    match = re.fullmatch(pattern, atom)
     if match:
         function_name = match.group(1)  # Extract function name
         args = match.group(2)  # Extract arguments (if any)
@@ -191,21 +190,27 @@ class Parser:
 
     def _get_mode_declaration(self, s : str, for_head : bool = False) -> 'tuple[str,str,str] | tuple[str,str,str,str]':
         if for_head:
-            regex = r'#modeh\((\d|\*),(.*),(\d)\).'
+            regex = r'#modeh\((\d+|\*),(.*),(\d+)\)\.'
         else:
-            regex = r'#modeb\((\d|\*),(.*),(\d),(positive|negative)\).'
-        return re.findall(regex, s)[0]
+            regex = r'#modeb\((\d+|\*),(.*),(\d+),(positive|negative)\)\.'
+        match = re.fullmatch(regex, s)
+        if match is None:
+            raise ValueError(f"Invalid mode declaration: {s}")
+        if for_head:
+            return match.group(1), match.group(2), match.group(3)
+        return match.group(1), match.group(2), match.group(3), match.group(4)
 
     def _get_pos_neg_examples(self, s : str) -> 'tuple[str,str] | tuple[str,str,str]':
         # TODO: improve this
-        regex3 = r"^#pos\(\{([^{}]*)\},\{([^{}]*)\},\{([^{}]*)\}\)\.$"
-        regex2 = r"^#pos\(\{([^{}]*)\},\{([^{}]*)\}\)\.$"
-        res = re.findall(regex3, s)
-        if len(res) > 0:
-            return res[0]
-        else:
-            res = re.findall(regex2, s)
-            return res[0]
+        regex3 = r"#(?:pos|neg)\(\{([^{}]*)\},\{([^{}]*)\},\{([^{}]*)\}\)\."
+        regex2 = r"#(?:pos|neg)\(\{([^{}]*)\},\{([^{}]*)\}\)\."
+        match = re.fullmatch(regex3, s)
+        if match is not None:
+            return match.group(1), match.group(2), match.group(3)
+        match = re.fullmatch(regex2, s)
+        if match is None:
+            raise ValueError(f"Invalid example declaration: {s}")
+        return match.group(1), match.group(2)
 
     def read_from_file(self):
         '''
@@ -217,9 +222,8 @@ class Parser:
         lbh : 'list[ModeDeclaration]' = []
         lbb : 'list[ModeDeclaration]' = []
         
-        fp = open(self.filename, "r")
-        lines = fp.read().splitlines()
-        fp.close()
+        with open(self.filename, "r") as fp:
+            lines = fp.read().splitlines()
         
         for line in lines:
             lc = line.rstrip().lstrip()

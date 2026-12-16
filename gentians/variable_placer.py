@@ -282,9 +282,11 @@ class VariablePlacer:
         body atoms position, to then change them during the genetic algorithm.
         """
         n_positions : int = sampled_stub.count('_' * UNDERSCORE_SIZE)
-        max_variables : int = n_positions//2
+        max_variables : int = 1 if n_positions <= 2 else self.args.max_variables
         
-        if max_variables == 0:
+        if n_positions == 0:
+            return sampled_stub if is_valid_rule(sampled_stub) else ""
+        if max_variables <= 0:
             if self.args.verbosity >= 1:
                 print("No possible placements.")
             return ""
@@ -292,9 +294,10 @@ class VariablePlacer:
         possible_variables : 'list[str]' = [f"V{i}" for i in range(max_variables)]
         # print(possible_variables, n_positions, max_variables)
         valid : bool = False
-        placed : str = sampled_stub
+        placed : str = ""
         count_iteration : int = 20 # at most 20 iterations
         while not valid and count_iteration > 0:
+            placed = sampled_stub
             selected_vars = random.choices(possible_variables, k=n_positions)
             for el in selected_vars:
                 placed = re.sub('_'*UNDERSCORE_SIZE, el, placed, count=1)
@@ -302,11 +305,24 @@ class VariablePlacer:
             valid = is_valid_rule(placed)
             count_iteration -= 1
         
-        if count_iteration == 0:
+        if not valid:
             if self.args.verbosity >= 1:
                 print(f"Exceeded number of attempts in placing: {sampled_stub}")
             return ""
         return placed
+
+
+    def place_one_variable_placement(self, clause : Clause) -> 'str | None':
+        """
+        Return one valid placement for a sampled clause, if one can be found.
+        """
+        instantiated = list(clause.instantiated)
+        random.shuffle(instantiated)
+        for sampled_stub in instantiated:
+            placed = self._compute_one_placement(sampled_stub)
+            if placed:
+                return placed
+        return None
 
     
     def place_variables_list_of_clauses(self, sampled_clauses : 'list[Clause]') -> 'list[list[str]]':
@@ -321,11 +337,6 @@ class VariablePlacer:
             if self.args.verbosity >= 1:
                 print(f"({index}/{len(sampled_clauses) - 1}) Placing variables for {clause}")
 
-            pl = self._compute_one_placement(clause)
-            print(pl)
-
-            import sys
-            sys.exit(0)
             r = self._place_variables_clause(clause)
 
             if len(r) > 0:

@@ -1,9 +1,19 @@
 import argparse
-import sys
 
 program_description = "GENTIANS: GENeTic algorithm for Inductive learning of ANswer Set programs."
 
 version = "1.0.1"
+
+
+def positive_int(value : str) -> int:
+    try:
+        parsed_value = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a positive integer") from error
+    if parsed_value <= 0:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed_value
+
 
 class Arguments:
     def __init__(self, args : argparse.Namespace) -> None:
@@ -14,6 +24,8 @@ class Arguments:
         self.prob_increase : float = args.prob_increase
         self.disjunctive_head_length : int = args.disjunctive_head
         self.clauses_to_sample : int = args.samples
+        self.on_the_fly : bool = args.on_the_fly
+        self.candidate_generation_attempts : int = args.candidate_generation_attempts
         self.unbalanced_aggregates : bool = args.unbalanced_agg
         self.max_as : int = args.max_as
         self.clauses_per_individual : int = args.clauses
@@ -86,6 +98,17 @@ def parse_arguments() -> 'Arguments':
         help="Number of clauses to sample",
         type=int,
         default=1000
+    )
+    command_parser.add_argument(
+        "--on-the-fly",
+        help="Generate clauses during genetic search instead of pre-sampling the search space",
+        action="store_true"
+    )
+    command_parser.add_argument(
+        "--candidate-generation-attempts",
+        help="Maximum attempts to generate a unique placed clause in on-the-fly mode",
+        type=positive_int,
+        default=100
     )
     command_parser.add_argument(
         "-ua",

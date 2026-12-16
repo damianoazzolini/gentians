@@ -150,6 +150,8 @@ Here we list only the main ones:
 - `-d`: maximum number of literals in a rule (number of atoms in the head + number of literals in the body). Default 3
 - `-dh`: set the maximum number of atoms in disjunctive head. Default 0.
 - `-s`: number of clauses to sample. Default 1000
+- `--on-the-fly`: generate and place clauses as the genetic search initializes and mutates programs instead of pre-generating the sampled search space. This can reduce upfront work for larger programs; `-s` is ignored in this mode.
+- `--candidate-generation-attempts`: maximum attempts to generate a unique placed clause in `--on-the-fly` mode. Default 100.
 - `-ua`: enable unbalanced aggregates. Default false (i.e., not enabled).
 - `-e`: run a predefined example
 - `--comparison`: enable comparison operators. It should be followed by one or more among `lt`,`leq`,`gt`,`geq`,`eq`,`neq`. To allow the use of the same operator more than once (i.e., to increase it recall) write it many times. For example, `--comparison lt lt` enables the use of the operator `<` at most twice in the body. Default none (i.e., no comparison operators)

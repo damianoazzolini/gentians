@@ -1,8 +1,8 @@
 import random
 import re
-import sys
 import math
 import time
+from typing import Callable
 
 from .clingo_interface import ClingoInterface
 from .arguments import Arguments
@@ -50,6 +50,7 @@ class Strategy:
             # negative_examples : 'list[list[str]]',
             program : Program,
             args : Arguments,
+            clause_generator : 'Callable[[], PlacedClause | None] | None' = None,
         ) -> None:
         # self.placed_list : 'list[list[str]]' = placed_list
         self.placed_list : 'list[PlacedClause]' = placed_list
@@ -58,6 +59,7 @@ class Strategy:
         # self.positive_examples : 'list[list[str]]' = positive_examples
         # self.negative_examples : 'list[list[str]]' = negative_examples
         self.args : Arguments = args
+        self.clause_generator = clause_generator
         # maximum number of AS to generate: this helps when the program has a generator
         # and there are too many options
         self.max_as_to_generate_foreach_program : int = 10000
@@ -192,11 +194,11 @@ class Strategy:
             '''
             Tournament to select the individuals to combine and mutate
             '''
-            random_subset = random.sample([x for x in population], tournament_size)
+            random_subset = random.sample(population, min(tournament_size, len(population)))
             stop = False
             best_element = get_fittest(random_subset)
             while len(random_subset) > 0 and not stop:
-                if random.random() > prob_selecting_fittest:
+                if random.random() > prob_selecting_fittest and len(random_subset) > 1:
                     random_subset.remove(best_element)
                     best_element = get_fittest(random_subset)
                 else:
@@ -214,32 +216,23 @@ class Strategy:
             If pick_uniform is true, select a random element between the ones with
             the highest fit (since most programs have the same fitness).
             '''
-            max_score = population[0].score
-            i = 1
-            j = 1
-            for i in range(1, len(population)):
-                if population[i].score < max_score:
-                    break
+            if len(population) == 1:
+                return population[0], population[0]
 
-            if i < 2:
-                max_score = population[i].score
-                for j in range(i, len(population)):
-                    if population[j].score < max_score:
-                        break
-            else:
-                j = i
-
-            # 2.1: pick the two fittest
             if not pick_uniform:
-                # this is the naive version. However, since many programs have the same
-                # score, # i should choose a random one among these
-                best_a = population[0]
-                best_b = population[1]
+                return population[0], population[1]
+
+            best_indexes = [
+                index for index, individual in enumerate(population)
+                if individual.score == population[0].score
+            ]
+            if len(best_indexes) >= 2:
+                first, second = random.sample(best_indexes, 2)
             else:
-                idx_a, idx_b = random.sample(range(0, j), 2)
-                # print(f"Combining: {idx_a}, {idx_b}")
-                best_a = population[idx_a]
-                best_b = population[idx_b]
+                first = best_indexes[0]
+                second = random.choice([index for index in range(len(population)) if index != first])
+            best_a = population[first]
+            best_b = population[second]
 
             return best_a, best_b
 
@@ -269,13 +262,18 @@ class Strategy:
             '''
             Mutation of an element
             '''
-            change_stub = True
-            new_element = element
+            new_element = Individual(
+                list(element.program),
+                list(element.stub_indexes),
+                list(element.prog_indexes),
+                element.score,
+                element.is_best,
+                list(element.l_best_indexes)
+            )
             something_changed = False
             
             for i, _ in enumerate(element.program):
                 if random.random() < self.args.mutation_probability:
-                    something_changed = True
                     # versione 1: cambio solamente il posizionamento delle variabili
                     if not change_stub:
                         possibilities = self.placed_list[element.stub_indexes[i]]
@@ -284,13 +282,21 @@ class Strategy:
                         new_element.prog_indexes[i] = rand_el
                     else:
                         # versione 2: cambio la regola
-                        new_stub = random.randint(0, len(self.placed_list) - 1)
+                        if self.clause_generator is not None:
+                            generated_clause = self.clause_generator()
+                            if generated_clause is None:
+                                continue
+                            self.placed_list.append(generated_clause)
+                            new_stub = len(self.placed_list) - 1
+                        else:
+                            new_stub = random.randint(0, len(self.placed_list) - 1)
                         new_prog_pos = random.randint(0, len(self.placed_list[new_stub].placed_clauses) - 1)
                         # print(f"{new_program[i]} replaced with")
                         new_element.program[i] = self.placed_list[new_stub].placed_clauses[new_prog_pos]
                         # print(f"This: {new_program[i]}")
                         new_element.prog_indexes[i] = new_prog_pos
                         new_element.stub_indexes[i] = new_stub
+                    something_changed = True
             
             # TODO: add annealing to accept or reject the mutated program?
             # compute the new score if something has changed
@@ -314,6 +320,20 @@ class Strategy:
             '''
             sampled_individuals : 'list[Individual]' = []
             best_found = False
+
+            if self.clause_generator is not None:
+                target_candidates = max(1, number_clauses) * max(1, population_size)
+                failed_generations = 0
+                while len(self.placed_list) < target_candidates and failed_generations < 5:
+                    generated_clause = self.clause_generator()
+                    if generated_clause is None:
+                        failed_generations += 1
+                    else:
+                        self.placed_list.append(generated_clause)
+                        failed_generations = 0
+
+            if len(self.placed_list) == 0:
+                raise RuntimeError("No valid clauses could be generated for the genetic search")
             
             while len(sampled_individuals) < population_size:
                 # pick a program
@@ -336,7 +356,10 @@ class Strategy:
                     # program.append(placed_list[i][el])
                     program.append(placed_list[i].placed_clauses[el])
 
-                program = sorted(program)
+                sorted_genes = sorted(zip(program, stub_indexes, prog_indexes))
+                program = [gene[0] for gene in sorted_genes]
+                stub_indexes = [gene[1] for gene in sorted_genes]
+                prog_indexes = [gene[2] for gene in sorted_genes]
                 # cp is the current program
                 # cp, cn, current_score, best_found, l_index = evaluate_score(program)
                 # print("evaluate score in init")
@@ -421,11 +444,10 @@ class Strategy:
                 
                 # if not in the population, insert
                 if not found:
-                    i = 0
-                    for i, element in enumerate(population):
-                        # equal to have some variability?
-                        if el.score >= element.score:
-                            break
+                    i = next(
+                        (index for index, element in enumerate(population) if el.score >= element.score),
+                        len(population)
+                    )
                     population.insert(i, el)
 
                     # drop the element
@@ -443,9 +465,9 @@ class Strategy:
         # the top k programs. Then, count the occurrences of each and return the top
         # k stubs that occur the most
         all_indexes_list : 'list[int]' = [] 
-        for i in range(1, k_best_for_the_next_round + 1):
-            print(population[i].program)
-            all_indexes_list.extend(population[i].stub_indexes)
+        for individual in population[:k_best_for_the_next_round]:
+            print(individual.program)
+            all_indexes_list.extend(individual.stub_indexes)
         
         # create a dict to count the occurrences, sort it, and return the top
         # k elements that occur the most
