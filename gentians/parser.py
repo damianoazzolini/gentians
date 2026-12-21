@@ -1,4 +1,5 @@
 import re
+import sys
 
 from .utils import print_error_and_exit, RuleCallback
 from clingo import ast
@@ -93,7 +94,7 @@ class ModeDeclaration:
         return any([self.aggregation_function != "", self.arithmetic_operator != "", self.comparison_operator != ""])
 
     def __str__(self) -> str:
-        s = f"ModeDeclaration: recall: {self.recall} - name: {self.name} - arity: {self.arity} - positive: {self.positive} - head: {self.head}"
+        s = f"ModeDeclaration -> recall: {self.recall} ; name: {self.name} ; arity: {self.arity} ; positive: {self.positive} ; head: {self.head}"
         if self.aggregation_function != "":
             s += f" - aggregate: {self.aggregation_function} - atoms: {self.aggregation_atoms}"
         if self.arithmetic_operator != "":

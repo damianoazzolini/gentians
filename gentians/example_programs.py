@@ -1011,7 +1011,7 @@ def n_4queens():
     language_bias_head : 'list[ModeDeclaration]' = []
     
     language_bias_body : 'list[ModeDeclaration]' = [
-        ModeDeclaration(("1", "q", "2", "positive"), False)
+        ModeDeclaration(("2", "q", "2", "positive"), False)
     ]
     
     return Program(background, positive_examples, negative_examples, language_bias_head, language_bias_body)
