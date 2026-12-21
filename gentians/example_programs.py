@@ -82,6 +82,7 @@ def even_odd_example() -> Program:
     ]
     language_bias_body : 'list[ModeDeclaration]' = [
         ModeDeclaration(("1", 'odd', "1", "positive"), False),
+        ModeDeclaration(("1", 'even', "1", "positive"), False),
         ModeDeclaration(("2", 'prev', "2", "positive"), False)
     ]
 
