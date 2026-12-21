@@ -115,6 +115,7 @@ class ProgramSampler:
         to_append : str = ""
 
         for i, el in enumerate(body):
+            to_append = ""
             operators_count += 1
             # comparison
             if el.mode_bias.comparison_operator == "lt":
@@ -172,7 +173,7 @@ class ProgramSampler:
                 operators_count -= 1
             
             # append the literal to the body
-            if to_append != "":
+            if to_append != "" or el.mode_bias.aggregation_function != "":
                 body_literals.append(to_append)
         
         nb : 'list[list[str]]' = []
