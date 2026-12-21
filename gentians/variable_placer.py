@@ -1,6 +1,7 @@
 import itertools
 import random
 import re
+from pathlib import Path
 
 from .utils import UNDERSCORE_SIZE
 from .utils import AggregateElement
@@ -14,11 +15,10 @@ from .arguments import Arguments
 from .program_sampler import Clause
 
 
-
 class VariablePlacer:
     def __init__(self, args : Arguments) -> None:
         def get_content(filename : str) -> str:
-            with open(filename) as f:
+            with open("gentians/" + filename) as f:
                 return f.read()
 
         self.args : Arguments = args
